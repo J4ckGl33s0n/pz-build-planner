@@ -1,10 +1,11 @@
 # Game data
 
-The catalog describes the English vanilla character creator in **42.23.0 Stable**, Steam client build **27379912**. Project Zomboid is by The Indie Stone. The planner uses its factual names, identifiers, and values with original planner code and illustrations. [42.23.0 patch notes](https://theindiestone.com/forums/topic/104075-42230-released-patch-notes/) · [Steam build record](https://steamdb.info/patchnotes/27379912/)
+The catalog describes the English vanilla character creator in **42.23.0 Stable**, Steam client build **27379912**. Project Zomboid is by The Indie Stone. [42.23.0 patch notes](https://theindiestone.com/forums/topic/104075-42230-released-patch-notes/) · [Steam build record](https://steamdb.info/patchnotes/27379912/)
 
 ## Catalog sources
 
 - Occupations and traits come from the generated character definitions under game install directory `media/scripts/generated/characters/`. The skill list follows the game's registered playable skills, including Long Blade and Spear, which start at zero for every vanilla build.
+- Trait and occupation icons use The Indie Stone's artwork from the matching Steam client. [ScottyThePilot's vanilla icon references](https://github.com/ScottyThePilot/pz-buildplanner/blob/c2836237ef591d4979ca0cfa805d5becde4866dd/data/Vanilla.json)
 - Appearance options come from the game's hair, beard, and voice definitions, palette values, and standard starting clothing for each body type, occupation, and trait. Presets use the starter wardrobe in the regular character creator. The illustrated preview represents the chosen colors and general shapes.
 - Preset formats follow the 42.23.0 character creation screens. The examples and tests use fictional characters.
 

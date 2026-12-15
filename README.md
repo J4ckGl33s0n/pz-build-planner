@@ -12,4 +12,4 @@ Run the tests with Node.js 24 or newer.
 
     node --test
 
-[Zero-Clause BSD license](LICENSE)
+[Zero-Clause BSD license for the planner code](LICENSE)

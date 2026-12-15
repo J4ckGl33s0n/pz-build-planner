@@ -1,4 +1,4 @@
-// Tile order for the original 20 px trait illustrations.
+// Tile order for the 20 px sheet of in-game trait icons.
 export const traitIconIds = [
   "adrenalinejunkie", "agoraphobic", "allthumbs", "artisan", "asthmatic", "athletic",
   "axeman", "baseballplayer", "blacksmith", "blacksmith2", "brave", "brawler",
