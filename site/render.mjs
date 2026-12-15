@@ -1,5 +1,6 @@
 import { appearanceCatalog as catalog, occupations, skills, traits } from "./catalog.mjs";
 import { clothingOptions, evaluate, skillById, traitAvailable, traitConflict } from "./model.mjs";
+import { traitIconIds } from "./trait-icons.mjs";
 import { traitNotes } from "./trait-notes.mjs";
 
 const byName = (a, b) => a.name.localeCompare(b.name);
@@ -13,6 +14,7 @@ const jobIcons = [
   "lumberjack", "fitnessinstructor", "burgerflipper", "electrician", "engineer", "metalworker",
   "mechanics", "rancher", "smither", "tailor",
 ];
+const traitIcons = new Map(traitIconIds.map((id, index) => [id, index]));
 const sections = [["traits", "Traits"], ["appearance", "Appearance"], ["skills", "Skill levels"]];
 const groups = Map.groupBy(skills, skill => skill.group);
 const slotNames = { Tshirt: "T-shirt", TankTop: "Tank top", TorsoExtraVest: "Overshirt vest" };
@@ -34,6 +36,13 @@ const pressed = yes => `aria-pressed="${Boolean(yes)}"`;
 const score = (cost, type) => `<span class="score ${type}">${signed(cost)}</span>`;
 const skillDeltas = source => Object.entries(source.skills ?? {})
   .map(([id, level]) => `${signed(level)} ${skillById.get(id).name}`);
+const traitDescription = trait => [skillDeltas(trait).join(" · "), traitNotes[trait.id]].filter(Boolean).join(" · ");
+
+function traitIcon(id) {
+  const index = traitIcons.get(id);
+  const position = index === undefined ? "" : ` style="--tile-x:${index % 12};--tile-y:${Math.floor(index / 12)}"`;
+  return `<span class="trait-icon"${position} aria-hidden="true"></span>`;
+}
 
 function traitButton(trait, build, rules) {
   const picked = build.traits.some(item => item.id === trait.id);
@@ -43,15 +52,15 @@ function traitButton(trait, build, rules) {
   const reason = !available
     ? (trait.soloOnly ? "Single-player trait" : "Requires sleep allowed and needed")
     : conflicting ? "Conflicts with " + conflicting.name : "";
-  const detail = [skillDeltas(trait).join(" · "), traitNotes[trait.id]].filter(Boolean).join(" · ");
+  const detail = traitDescription(trait);
   return `<button type="button" class="trait ${trait.cost > 0 ? "positive" : "negative"} ${picked ? "picked" : ""}" data-action="trait" data-id="${html(trait.id)}"
       id="trait-${encodeURIComponent(trait.id)}" ${pressed(picked)} aria-disabled="${Boolean(reason && !picked)}" title="${html([detail, reason].filter(Boolean).join(" · "))}">
-    <span class="pick-mark" aria-hidden="true">${picked ? "✓" : "+"}</span>
+    ${traitIcon(trait.id)}
     <span class="trait-copy"><strong>${html(trait.name)}</strong>
       ${detail ? `<small>${html(detail)}</small>` : ""}
       ${reason ? `<small class="trait-reason">${html(reason)}</small>` : ""}
     </span>
-    ${score(-trait.cost, trait.cost > 0 ? "spend" : "earn")}
+    ${score(trait.cost, trait.cost > 0 ? "spend" : "earn")}
   </button>`;
 }
 
@@ -66,7 +75,7 @@ export function renderTraits(build, rules, query, filter) {
     .map(([kind, title]) => {
       const choices = rows.filter(trait => (trait.cost > 0) === (kind === "positive"));
       return `<section class="trait-section" aria-labelledby="${kind}-heading">
-        <h2 id="${kind}-heading" class="pane-heading">${title}</h2>
+        <div class="pane-heading"><h2 id="${kind}-heading">${title}</h2><span class="column-label">Cost</span></div>
         <div class="trait-choices" data-menu-scroll="${kind}">
           ${choices.length ? choices.map(trait => traitButton(trait, build, rules)).join("")
             : '<p class="empty">No traits match that search.</p>'}
@@ -92,7 +101,7 @@ function occupationPanel(build, fullList) {
   const job = build.occupation;
   const modifiers = skillDeltas(job);
   return `<section class="card occupation-card" aria-labelledby="occupation-heading">
-    <h2 id="occupation-heading" class="pane-heading">Occupations</h2>
+    <div class="pane-heading"><h2 id="occupation-heading">Occupations</h2><span class="column-label">Points</span></div>
     ${fullList ? `<div class="occupation-list" role="radiogroup" aria-labelledby="occupation-heading" data-menu-scroll="occupations">
       ${sortedJobs.map(option => `<label class="occupation-entry">
         <input class="sr-only" type="radio" name="occupation" id="occupation-${option.id}" data-occupation
@@ -128,10 +137,12 @@ function buildSummary(build) {
       <h2 id="chosen-heading" class="pane-heading">Selected traits</h2>
       <div class="chosen-body" data-menu-scroll="chosen">
       ${hasTraits ? `<ul class="chosen-list">
-        ${build.grants.map(trait => `<li><span title="${html(traitNotes[trait.id] ?? "")}">${html(trait.name)}</span><small>Occupation</small></li>`).join("")}
-        ${build.traits.map(trait => `<li><span>${html(trait.name)}</span>
-          <button type="button" class="icon-button" id="remove-${encodeURIComponent(trait.id)}" data-action="trait"
-            data-id="${html(trait.id)}" aria-label="Remove ${html(trait.name)}">×</button></li>`).join("")}
+        ${[...build.grants, ...build.traits].map(trait => `<li title="${html(traitDescription(trait))}">
+          ${traitIcon(trait.id)}<span>${html(trait.name)}</span>
+          ${build.grants.includes(trait) ? "<small>Occupation</small>"
+            : `<button type="button" class="icon-button" id="remove-${encodeURIComponent(trait.id)}" data-action="trait"
+              data-id="${html(trait.id)}" aria-label="Remove ${html(trait.name)}">×</button>`}
+        </li>`).join("")}
         </ul>` : '<p class="empty">No traits selected.</p>'}
       </div>
   </section>`;

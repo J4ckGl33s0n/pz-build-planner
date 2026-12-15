@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appearanceCatalog, gameVersion, occupations, skills, traits } from "../site/catalog.mjs";
+import { traitIconIds } from "../site/trait-icons.mjs";
 import {
   changeOccupation, chooseClothing, clothingOptions, coverage, createCharacter, createState,
   defaultRules, evaluate, fitAppearance, isCharacter, readState, traitConflict,
@@ -14,6 +15,8 @@ test("the pinned catalog contains the vanilla character creation options", () =>
   assert.equal(traits.filter(trait => !trait.free).length, 81);
   const skillIds = new Set(skills.map(skill => skill.id));
   const traitIds = new Set(traits.map(trait => trait.id));
+  assert.equal(traitIconIds.length, traits.length);
+  assert.deepEqual(new Set(traitIconIds), traitIds);
   for (const source of [...occupations, ...traits]) {
     assert.ok(Object.keys(source.skills ?? {}).every(id => skillIds.has(id)));
     assert.ok((source.grants ?? source.conflicts ?? []).every(id => traitIds.has(id)));

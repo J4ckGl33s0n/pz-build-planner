@@ -175,32 +175,37 @@ h1 { font-size: clamp(20px, 2.7vw, 26px); line-height: 1.15; overflow-wrap: anyw
   border-bottom: 1px solid var(--line);
 }
 .pane-heading .text-button { min-height: 17px; line-height: 1; }
+.column-label { color: var(--muted); font: 11px/1.25 var(--mono); }
 .card-heading, .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 9px; }
 .panel-heading { padding: 8px 9px; }
 .panel-heading p { margin-top: 2px; }
 .occupation-select { padding: 6px; }
 .occupation-list, .trait-choices, .chosen-body, .skill-overview { overflow-y: auto; scrollbar-color: #5b5756 #121212; scrollbar-width: thin; }
-.occupation-list { max-height: calc(var(--trait-height) * 2 + 36px); }
+.occupation-list {
+  --job-icon-size: 36px;
+  max-height: calc(var(--trait-height) * 2 + 36px);
+}
 label.occupation-entry { position: relative; display: block; }
 .occupation-row {
   display: grid;
-  grid-template-columns: 25px minmax(0, 1fr) 27px;
+  grid-template-columns: var(--job-icon-size) minmax(0, 1fr) 27px;
   align-items: center;
   gap: 7px;
-  min-height: 39px;
+  min-height: calc(var(--job-icon-size) + 9px);
   padding: 3px 6px;
   border-bottom: 1px solid var(--faint-line);
   font-size: 13px;
   font-weight: 400;
 }
 .occupation-row:hover { background: var(--hover); }
-.occupation-entry input:checked + .occupation-row { background: var(--selected); box-shadow: inset 2px 0 var(--accent); }
+.occupation-entry input:checked + .occupation-row { background: #322823; box-shadow: inset 2px 0 #a66e54; }
 .occupation-entry input:focus-visible + .occupation-row { outline: 1px solid var(--focus); outline-offset: -2px; }
 .occupation-icon {
-  width: 24px;
-  height: 24px;
+  width: var(--job-icon-size);
+  height: var(--job-icon-size);
   display: block;
-  background: url("./occupation-icons.png") no-repeat calc(-24px * var(--icon-index)) 0;
+  background: url("./occupation-icons.png") no-repeat calc(-1 * var(--job-icon-size) * var(--icon-index)) 0;
+  background-size: calc(var(--job-icon-size) * 25) var(--job-icon-size);
   image-rendering: pixelated;
   opacity: .94;
 }
@@ -216,8 +221,8 @@ label.occupation-entry { position: relative; display: block; }
 .trait-section:only-child .trait-choices { height: calc(var(--trait-height) * 2 + 36px); }
 .trait {
   display: grid;
-  grid-template-columns: 15px minmax(0, 1fr) 27px;
-  align-items: start;
+  grid-template-columns: 20px minmax(0, 1fr) 27px;
+  align-items: center;
   gap: 5px;
   width: 100%;
   min-height: 30px;
@@ -230,25 +235,40 @@ label.occupation-entry { position: relative; display: block; }
 }
 .trait:hover:not([aria-disabled="true"]) { background: var(--hover); }
 .trait:focus-visible { outline-offset: -2px; }
-.trait.picked { background: var(--selected); box-shadow: inset 2px 0 var(--accent); }
-.trait.positive .trait-copy strong, .trait.positive .pick-mark { color: var(--green); }
-.trait.negative .trait-copy strong, .trait.negative .pick-mark { color: var(--red); }
-.trait[aria-disabled="true"] .trait-copy strong, .trait[aria-disabled="true"] .pick-mark,
+.trait.picked { background: #322823; box-shadow: inset 2px 0 #a66e54; }
+.trait.positive .trait-copy strong { color: var(--green); }
+.trait.negative .trait-copy strong { color: var(--red); }
+.trait[aria-disabled="true"] .trait-copy strong,
 .trait[aria-disabled="true"] .score { color: var(--muted); }
+.trait[aria-disabled="true"] .trait-icon { opacity: .5; }
 .trait-copy { min-width: 0; overflow-wrap: anywhere; }
 .trait-copy strong { display: block; line-height: 1.28; font-size: 12px; }
 .trait-copy small { display: block; font-size: 11px; line-height: 1.28; color: var(--muted); }
 .trait-copy .trait-reason { color: #d2ad8b; }
-.pick-mark { color: var(--muted); font: 13px/1.2 var(--mono); text-align: center; }
+.trait-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: url("./trait-icons.png") no-repeat calc(-20px * var(--tile-x, -1)) calc(-20px * var(--tile-y, -1));
+  image-rendering: pixelated;
+}
 .empty { color: var(--muted); padding: 7px 8px; font-size: 12px; }
 
 .chosen-body { min-height: 105px; max-height: var(--trait-height); }
-.chosen-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px; padding: 1px 6px; border-bottom: 1px solid var(--faint-line); }
+.chosen-list li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 27px;
+  padding: 1px 6px;
+  border-bottom: 1px solid var(--faint-line);
+}
 .chosen-list small { color: var(--muted); font-size: 11px; }
 .skill-overview { max-height: var(--trait-height); min-height: 86px; }
 .skill-overview li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 58px;
+  grid-template-columns: minmax(0, 1fr) auto 68px;
   align-items: center;
   min-height: 23px;
   padding: 2px 7px;
@@ -416,7 +436,7 @@ dialog.export-dialog { width: min(500px, calc(100vw - 24px)); }
 @media (min-width: 821px) {
   .traits-workspace .chosen-body { min-height: var(--trait-height); }
   .traits-workspace .skill-overview { min-height: calc(var(--trait-height) - 36px); }
-  .trait { min-height: 24px; align-items: center; }
+  .trait { min-height: 27px; }
   .trait-copy { display: flex; align-items: baseline; gap: 5px; }
   .trait-copy strong { white-space: nowrap; }
   .trait-copy small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -450,7 +470,7 @@ dialog.export-dialog { width: min(500px, calc(100vw - 24px)); }
   .skill-card { order: 5; }
   .editor-grid .preset-card { order: 6; }
   .editor-grid .remove-player { order: 7; }
-  .occupation-list { max-height: 148px; }
+  .occupation-list { --job-icon-size: 24px; max-height: 148px; }
   .occupation-row { min-height: 32px; }
   .trait-choices, .trait-section:only-child .trait-choices { height: auto; max-height: 290px; }
   .chosen-body { min-height: 42px; }

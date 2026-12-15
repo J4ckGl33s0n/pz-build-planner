@@ -1,0 +1,20 @@
+// Tile order for the original 20 px trait illustrations.
+export const traitIconIds = [
+  "adrenalinejunkie", "agoraphobic", "allthumbs", "artisan", "asthmatic", "athletic",
+  "axeman", "baseballplayer", "blacksmith", "blacksmith2", "brave", "brawler",
+  "burglar", "claustrophobic", "clumsy", "conspicuous", "cook", "cook2",
+  "cowardly", "crafty", "deaf", "desensitized", "dextrous", "disorganized",
+  "eagleeyed", "emaciated", "fasthealer", "fastlearner", "fastreader", "feeble",
+  "firstaid", "fishing", "fit", "gardener", "graceful", "gymnast",
+  "handy", "hardofhearing", "heartyappetite", "hemophobic", "herbalist", "herbalist_prof",
+  "hiker", "highthirst", "hunter", "tinkerer", "target_shooter", "illiterate",
+  "inconspicuous", "inventive", "inventive_prof", "irongut", "insomniac", "jogger",
+  "keenhearing", "lighteater", "lowthirst", "marksman", "mason", "mechanics",
+  "mechanics2", "needslesssleep", "needsmoresleep", "nightowl", "nightvision", "nutritionist",
+  "nutritionist2", "obese", "organized", "outdoorsman", "out of shape", "overweight",
+  "pacifist", "pronetoillness", "resilient", "formerscout", "shortsighted", "slowhealer",
+  "slowreader", "slowlearner", "smoker", "speeddemon", "stout", "strong",
+  "sundaydriver", "tailor", "thickskinned", "thinskinned", "underweight", "unfit",
+  "very underweight", "weak", "weakstomach", "weightgain", "weightloss", "whittler",
+  "wildernessknowledge",
+];
