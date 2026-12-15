@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { appearanceCatalog, gameVersion, occupations, skills, traits } from "../site/catalog.mjs";
 import { traitIconIds } from "../site/trait-icons.mjs";
@@ -7,6 +8,8 @@ import {
   defaultRules, evaluate, fitAppearance, isCharacter, readState, traitConflict,
 } from "../site/model.mjs";
 import { exportPreset, readShare, shareUrl } from "../site/transfer.mjs";
+import { decodePreview } from "../site/preview.mjs";
+import { renderRoster } from "../site/render.mjs";
 
 test("the pinned catalog contains the vanilla character creation options", () => {
   assert.equal(gameVersion, "42.23.0");
@@ -81,6 +84,9 @@ test("coverage includes every skill and handles ties, explicit zero, drafts, and
     { id: "two", name: "Morgan", character: second },
   ];
   const summary = coverage(players, defaultRules);
+  const roster = renderRoster(summary, "all");
+  assert.match(roster, /data-action="remove-player" data-id="one"\s+aria-label="Remove Maya"/);
+  assert.match(roster, /data-action="remove-player" data-id="two"\s+aria-label="Remove Morgan"/);
   const carpentry = summary.rows.find(row => row.id === "Woodwork");
   assert.equal(carpentry.level, 5);
   assert.deepEqual(carpentry.leaders.map(player => player.name), ["Maya", "Morgan"]);
@@ -88,6 +94,28 @@ test("coverage includes every skill and handles ties, explicit zero, drafts, and
   assert.equal(summary.members[0].build.valid, false);
   assert.equal(summary.covered, 3);
   assert.equal(coverage(players.slice(0, 1), defaultRules).covered, 2);
+});
+
+test("the preview bundle covers the selectable bodies, hair, beards, and starter clothes", async () => {
+  const binary = await readFile(new URL("../site/preview.bin", import.meta.url));
+  const assets = decodePreview(binary.buffer.slice(binary.byteOffset, binary.byteOffset + binary.byteLength));
+  for (const [body, styles] of Object.entries(appearanceCatalog.hair)) {
+    const { mesh, skin } = assets.bodies[body];
+    assert.ok(assets.models[mesh]);
+    assert.equal(skin.length, appearanceCatalog.skin.length);
+    for (const texture of skin) assert.ok(assets.textures[texture]);
+    for (const { id } of styles) assert.ok(assets.hair[body][id], id);
+  }
+  for (const { id } of appearanceCatalog.beards) {
+    if (id) assert.ok(assets.models[assets.beard[id].mesh], id);
+  }
+  for (const [id, garment] of Object.entries(appearanceCatalog.garments)) {
+    const { meshes, textures, masks } = assets.garments[id];
+    assert.equal(textures.length, garment.variants ?? 1, id);
+    for (const texture of textures) assert.ok(assets.textures[texture], texture);
+    for (const mask of masks ?? []) assert.ok(assets.textures[mask], mask);
+    for (const mesh of Object.values(meshes ?? {})) assert.ok(assets.models[mesh], mesh);
+  }
 });
 
 test("wardrobe options respond to traits and body type and remove overlapping clothes", () => {

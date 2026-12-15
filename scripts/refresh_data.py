@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from xml.etree import ElementTree
 
+from refresh_preview import write_preview
+
 
 SKILLS = {
     "Physical": {
@@ -128,11 +130,13 @@ def wardrobe(media, translations, occupations, traits):
         if name in starter_items or "Base." + name in starter_items
     }
     garments = {}
+    clothing = {}
     for item in sorted(starter_items):
         full_id = item if "." in item else "Base." + item
         row = index[full_id]
         xml = media / "clothing/clothingItems" / (row["ClothingItem"] + ".xml")
         definition = ElementTree.parse(xml).getroot()
+        clothing[item] = definition
         model = any(definition.findtext(key) not in (None, "", "null") for key in ("m_MaleModel", "m_FemaleModel"))
         variants = len(definition.findall("textureChoices" if model else "m_BaseTextures"))
         garment = {"name": translations[full_id], "body": row["BodyLocation"].removeprefix("base:")}
@@ -151,14 +155,14 @@ def wardrobe(media, translations, occupations, traits):
         if (first := a.lower().replace("_", "")) in body_names
         and (second := b.lower().replace("_", "")) in body_names
     }
-    return {"default": default, "occupations": profession, "traits": trait}, garments, sorted(exclusions)
+    return {"default": default, "occupations": profession, "traits": trait}, garments, sorted(exclusions), clothing
 
 
 def appearance(media, ig, translations, occupations, traits):
     hair = ElementTree.parse(media / "hairStyles/hairStyles.xml").getroot()
     beards = ElementTree.parse(media / "hairStyles/beardStyles.xml").getroot()
     voices = ElementTree.parse(media / "voiceStyles/voiceStyles.xml").getroot()
-    options, garments, conflicts = wardrobe(media, translations, occupations, traits)
+    options, garments, conflicts, clothing = wardrobe(media, translations, occupations, traits)
     menu = read(media / "lua/client/OptionScreens/CharacterCreationMain.lua")
     palette = re.search(r"self\.skinColors = \{(.*?)\}\s*\n", menu, re.S)[1]
     skin = [
@@ -183,7 +187,7 @@ def appearance(media, ig, translations, occupations, traits):
         "beards": [{"id": "", "name": "None"}, *style_rows(beards.findall("style"), "Beard")],
         "voices": style_rows(voices.findall("style"), "Voice"),
         "wardrobe": options, "garments": garments, "exclusions": conflicts,
-    }
+    }, clothing
 
 
 def main():
@@ -206,7 +210,7 @@ def main():
     assert all(record.get("skills", {}).keys() <= skill_ids for record in jobs + traits)
     assert all(set(record.get("grants", [])) <= trait_ids for record in jobs)
     assert all(set(record.get("conflicts", [])) <= trait_ids for record in traits)
-    look = appearance(media, ig, items, jobs, traits)
+    look, clothing = appearance(media, ig, items, jobs, traits)
     assert len(look["skin"]) == 5 and look["hairColors"]
 
     def json_text(data):
@@ -230,6 +234,7 @@ def main():
     output += "};\n"
     target = Path(__file__).resolve().parents[1] / "site/catalog.mjs"
     target.parent.mkdir(exist_ok=True)
+    write_preview(media, target.parent, look, clothing)
     target.write_text(output, encoding="utf-8", newline="\n")
 
 

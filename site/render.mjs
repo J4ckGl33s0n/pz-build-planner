@@ -236,11 +236,14 @@ function startingClothes(character, clothesOpen) {
 
 function appearancePanel(character, clothesOpen) {
   const look = character.appearance;
-  const hair = catalog.hair[look.body].find(item => item.id === look.hair)?.name ?? "Bald";
   return `<div class="appearance-layout">
     <figure class="avatar-frame">
-      <canvas id="avatar" width="150" height="200" role="img" aria-label="Illustrated character preview"></canvas>
-      <figcaption>Illustrated preview <span aria-hidden="true">/</span> ${html(hair)}</figcaption>
+      <canvas id="avatar" width="300" height="400" role="img" aria-label="Character preview"></canvas>
+      <figcaption>
+        <button type="button" class="icon-button" data-action="turn-avatar" data-id="-1" aria-label="Turn character left" disabled>↶</button>
+        <span role="status">Loading character preview</span>
+        <button type="button" class="icon-button" data-action="turn-avatar" data-id="1" aria-label="Turn character right" disabled>↷</button>
+      </figcaption>
     </figure>
     <div class="appearance-controls">
       <div class="field"><span>Body type</span><div class="segmented" aria-label="Body type">
@@ -309,7 +312,10 @@ function rosterCard(members) {
         <span><strong>${html(name)}</strong><small>${html(build.occupation.name)}</small>
           ${!build.valid ? '<small class="issue">Needs build changes</small>' : ""}</span>
         <span class="member-arrow" aria-hidden="true">›</span>
-      </button></li>`).join("")}</ul>` : '<p class="empty">Add a player to start planning coverage.</p>'}
+      </button>
+      <button type="button" class="text-button danger-text" data-action="remove-player" data-id="${html(id)}"
+        aria-label="Remove ${html(name)}">Remove</button>
+    </li>`).join("")}</ul>` : '<p class="empty">Add a player to start planning coverage.</p>'}
   </section>`;
 }
 

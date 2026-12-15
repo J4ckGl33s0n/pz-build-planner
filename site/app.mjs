@@ -3,9 +3,9 @@ import {
   changeOccupation, chooseClothing, coverage, createCharacter, createState, evaluate, fitAppearance,
   integerIn, readState, traitAvailable, traitById, traitConflict,
 } from "./model.mjs";
-import { html, presetOptions, renderEditor, renderRoster, renderSidebar, renderTraits } from "./render.mjs";
+import { html, presetOptions, renderEditor, renderRoster, renderSidebar, renderTraits } from "./render.mjs?v=preview";
 import { exportPreset, readShare, shareUrl } from "./transfer.mjs";
-import { drawAvatar } from "./avatar.mjs";
+import { drawAvatar } from "./preview.mjs";
 
 const storageKey = "pz-build-planner";
 const main = document.querySelector("#content");
@@ -16,6 +16,7 @@ const editor = { tab: "traits", filter: "all", query: "", presetId: "", clothesO
 let state = createState();
 let screen = "draft";
 let playerId = "";
+let avatarAngle = Math.PI;
 let shared = null;
 let coverageFilter = "all";
 let storageProblem = "";
@@ -49,8 +50,8 @@ function persist() {
   }
 }
 
-function player() {
-  return state.players.find(member => member.id === playerId);
+function player(id = playerId) {
+  return state.players.find(member => member.id === id);
 }
 
 function context() {
@@ -117,7 +118,7 @@ function render(focusId, keepScroll = true) {
         }
       }
     }
-    drawAvatar(document.querySelector("#avatar"), character.appearance);
+    drawAvatar(document.querySelector("#avatar"), character.appearance, avatarAngle);
   }
   if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
 }
@@ -129,6 +130,7 @@ function setScreen(next, id = "") {
   if (next !== "shared") shared = null;
   screen = next;
   playerId = id;
+  avatarAngle = Math.PI;
   Object.assign(editor, { tab: "traits", filter: "all", query: "", presetId: "", clothesOpen: true });
   render("content", false);
   window.scrollTo(0, 0);
@@ -176,7 +178,7 @@ function formDialog(title, body, label, onSubmit, destructive = false) {
       message.hidden = false;
     }
   });
-  form.querySelector("input, select, button[type=submit]")?.focus();
+  form.querySelector(destructive ? "button[data-action=dismiss]" : "input, select, button[type=submit]")?.focus();
 }
 
 function requireName(data) {
@@ -357,12 +359,13 @@ const actions = {
         persist();
       });
   },
-  "remove-player": () => {
-    const member = player();
+  "remove-player": button => {
+    const member = player(button.dataset.id);
+    if (!member) return;
     formDialog("Remove player?", `<p>Remove ${html(member.name)} from the roster.</p>`, "Remove player", () => {
       state.players = state.players.filter(item => item.id !== member.id);
       persist();
-      return () => setScreen("roster");
+      return () => screen === "roster" ? render("add-player") : setScreen("roster");
     }, true);
   },
   "server-rules": serverSettings,
@@ -373,6 +376,10 @@ const actions = {
   "editor-tab": button => {
     editor.tab = button.dataset.id;
     render("tab-" + editor.tab);
+  },
+  "turn-avatar": button => {
+    avatarAngle += Number(button.dataset.id) * Math.PI / 4;
+    drawAvatar(document.querySelector("#avatar"), context().character.appearance, avatarAngle);
   },
   "trait-filter": button => {
     editor.filter = button.dataset.id;
@@ -425,7 +432,7 @@ main.addEventListener("input", event => {
   if (target.dataset.tint) {
     const look = context().character.appearance;
     look.clothes[target.dataset.tint].tint = target.value;
-    drawAvatar(document.querySelector("#avatar"), look);
+    drawAvatar(document.querySelector("#avatar"), look, avatarAngle);
   }
   if (target.id === "appearance-pitch") document.querySelector("#pitch-value").textContent = target.value;
   if (target.id === "appearance-firstName" || target.id === "appearance-lastName") {
@@ -493,7 +500,8 @@ window.addEventListener("storage", event => {
   if (event.key === storageKey || event.key === null) {
     load();
     if (!state.presets.some(preset => preset.id === editor.presetId)) editor.presetId = "";
-    render();
+    if (screen === "player" && !player()) setScreen("roster");
+    else render();
   }
 });
 
