@@ -89,10 +89,11 @@ function notices() {
 function render(focusId, keepScroll = true) {
   if (screen === "player" && !player()) screen = "roster";
   const focused = focusId ?? (main.contains(document.activeElement) ? document.activeElement.id : "");
-  const previousTraitList = document.querySelector("#trait-list");
   const previousClothes = document.querySelector("#starting-clothes");
   if (previousClothes && keepScroll) editor.clothesOpen = previousClothes.open;
-  const traitScroll = keepScroll ? previousTraitList?.scrollTop ?? 0 : 0;
+  const scrollPositions = new Map(keepScroll
+    ? Array.from(main.querySelectorAll("[data-menu-scroll]"), menu => [menu.dataset.menuScroll, menu.scrollTop])
+    : []);
   const rosterActive = screen === "roster" || screen === "player";
   for (const [id, active] of [["nav-character", !rosterActive], ["nav-multiplayer", rosterActive]]) {
     const button = document.getElementById(id);
@@ -106,8 +107,16 @@ function render(focusId, keepScroll = true) {
     main.innerHTML = notices() + renderEditor({ name, rules, character, mode: screen, presets: state.presets, ...editor });
     const select = document.querySelector("#preset-choice");
     if (select) select.value = editor.presetId;
-    const traitList = document.querySelector("#trait-list");
-    if (traitList) traitList.scrollTop = traitScroll;
+    for (const menu of main.querySelectorAll("[data-menu-scroll]")) {
+      if (scrollPositions.has(menu.dataset.menuScroll)) {
+        menu.scrollTop = scrollPositions.get(menu.dataset.menuScroll);
+      } else if (menu.dataset.menuScroll === "occupations") {
+        const choice = menu.querySelector("input:checked")?.parentElement;
+        if (choice && choice.getBoundingClientRect().bottom > menu.getBoundingClientRect().bottom) {
+          menu.scrollTop = choice.getBoundingClientRect().top - menu.getBoundingClientRect().top;
+        }
+      }
+    }
     drawAvatar(document.querySelector("#avatar"), character.appearance);
   }
   if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
@@ -412,7 +421,6 @@ main.addEventListener("input", event => {
     const { rules, character } = context();
     const list = document.querySelector("#trait-list");
     list.innerHTML = renderTraits(evaluate(character, rules), rules, editor.query, editor.filter);
-    list.scrollTop = 0;
   }
   if (target.dataset.tint) {
     const look = context().character.appearance;
@@ -429,7 +437,7 @@ main.addEventListener("input", event => {
 main.addEventListener("change", event => {
   const target = event.target;
   const { id, dataset, value } = target;
-  if (id === "occupation") {
+  if (id === "occupation" || dataset.occupation !== undefined) {
     updateCharacter(character => {
       const removed = changeOccupation(character, value).map(trait => traitById.get(trait).name);
       removed.push(...fitAppearance(character));

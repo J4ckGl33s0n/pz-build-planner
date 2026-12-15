@@ -3,8 +3,16 @@ import { clothingOptions, evaluate, skillById, traitAvailable, traitConflict } f
 import { traitNotes } from "./trait-notes.mjs";
 
 const byName = (a, b) => a.name.localeCompare(b.name);
-const sortedTraits = traits.filter(trait => !trait.free).sort(byName);
-const sortedJobs = occupations.toSorted(byName);
+const sortedTraits = traits.filter(trait => !trait.free)
+  .sort((a, b) => Math.abs(a.cost) - Math.abs(b.cost) || byName(a, b));
+const sortedJobs = occupations.toSorted((a, b) =>
+  Number(b.id === "unemployed") - Number(a.id === "unemployed") || byName(a, b));
+const jobIcons = [
+  "unemployed", "fireofficer", "policeofficer", "parkranger", "constructionworker", "securityguard",
+  "carpenter", "burglar", "chef", "repairman", "farmer", "fisherman", "doctor", "veteran", "nurse",
+  "lumberjack", "fitnessinstructor", "burgerflipper", "electrician", "engineer", "metalworker",
+  "mechanics", "rancher", "smither", "tailor",
+];
 const sections = [["traits", "Traits"], ["appearance", "Appearance"], ["skills", "Skill levels"]];
 const groups = Map.groupBy(skills, skill => skill.group);
 const slotNames = { Tshirt: "T-shirt", TankTop: "Tank top", TorsoExtraVest: "Overshirt vest" };
@@ -36,8 +44,8 @@ function traitButton(trait, build, rules) {
     ? (trait.soloOnly ? "Single-player trait" : "Requires sleep allowed and needed")
     : conflicting ? "Conflicts with " + conflicting.name : "";
   const detail = [skillDeltas(trait).join(" · "), traitNotes[trait.id]].filter(Boolean).join(" · ");
-  return `<button type="button" class="trait ${picked ? "picked" : ""}" data-action="trait" data-id="${html(trait.id)}"
-      id="trait-${encodeURIComponent(trait.id)}" ${pressed(picked)} aria-disabled="${Boolean(reason && !picked)}">
+  return `<button type="button" class="trait ${trait.cost > 0 ? "positive" : "negative"} ${picked ? "picked" : ""}" data-action="trait" data-id="${html(trait.id)}"
+      id="trait-${encodeURIComponent(trait.id)}" ${pressed(picked)} aria-disabled="${Boolean(reason && !picked)}" title="${html([detail, reason].filter(Boolean).join(" · "))}">
     <span class="pick-mark" aria-hidden="true">${picked ? "✓" : "+"}</span>
     <span class="trait-copy"><strong>${html(trait.name)}</strong>
       ${detail ? `<small>${html(detail)}</small>` : ""}
@@ -50,17 +58,24 @@ function traitButton(trait, build, rules) {
 export function renderTraits(build, rules, query, filter) {
   const words = query.toLowerCase().trim().split(/\s+/);
   const rows = sortedTraits.filter(trait => {
-    if (filter === "positive" && trait.cost < 0) return false;
-    if (filter === "negative" && trait.cost > 0) return false;
     const text = [trait.name, ...skillDeltas(trait), traitNotes[trait.id]].join(" ").toLowerCase();
     return words.every(word => text.includes(word));
   });
-  return rows.length > 0
-    ? rows.map(trait => traitButton(trait, build, rules)).join("")
-    : '<p class="empty">No traits match that search.</p>';
+  return [["positive", "Positive traits"], ["negative", "Negative traits"]]
+    .filter(([kind]) => filter === "all" || filter === kind)
+    .map(([kind, title]) => {
+      const choices = rows.filter(trait => (trait.cost > 0) === (kind === "positive"));
+      return `<section class="trait-section" aria-labelledby="${kind}-heading">
+        <h2 id="${kind}-heading" class="pane-heading">${title}</h2>
+        <div class="trait-choices" data-menu-scroll="${kind}">
+          ${choices.length ? choices.map(trait => traitButton(trait, build, rules)).join("")
+            : '<p class="empty">No traits match that search.</p>'}
+        </div>
+      </section>`;
+    }).join("");
 }
 
-function traitsPanel(build, rules, query, filter) {
+function traitToolbar(query, filter) {
   return `<div class="trait-toolbar">
     <label class="search"><span class="sr-only">Search traits</span>
       <input type="search" id="trait-search" placeholder="Find a trait or skill" value="${html(query)}">
@@ -70,18 +85,27 @@ function traitsPanel(build, rules, query, filter) {
         `<button type="button" id="trait-filter-${id}" data-action="trait-filter" data-id="${id}" ${pressed(filter === id)}>${label}</button>`
       ).join("")}
     </div>
-  </div>
-  <div class="trait-list" id="trait-list">${renderTraits(build, rules, query, filter)}</div>`;
+  </div>`;
 }
 
-function occupationPanel(build) {
+function occupationPanel(build, fullList) {
   const job = build.occupation;
   const modifiers = skillDeltas(job);
   return `<section class="card occupation-card" aria-labelledby="occupation-heading">
-    <div class="card-heading"><h2 id="occupation-heading">Occupation</h2>${score(job.cost, job.cost < 0 ? "spend" : "earn")}</div>
-    <label><span class="sr-only">Occupation</span><select id="occupation">
+    <h2 id="occupation-heading" class="pane-heading">Occupations</h2>
+    ${fullList ? `<div class="occupation-list" role="radiogroup" aria-labelledby="occupation-heading" data-menu-scroll="occupations">
+      ${sortedJobs.map(option => `<label class="occupation-entry">
+        <input class="sr-only" type="radio" name="occupation" id="occupation-${option.id}" data-occupation
+          value="${html(option.id)}"${checked(job.id === option.id)}>
+        <span class="occupation-row">
+          <span class="occupation-icon" style="--icon-index:${Math.max(0, jobIcons.indexOf(option.id))}" aria-hidden="true"></span>
+          <span>${html(option.name)}</span>
+          ${score(option.cost, option.cost < 0 ? "spend" : "earn")}
+        </span>
+      </label>`).join("")}
+    </div>` : `<label class="occupation-select"><span class="sr-only">Occupation</span><select id="occupation">
       ${sortedJobs.map(option => `<option value="${html(option.id)}"${selected(job.id === option.id)}>${html(option.name)}</option>`).join("")}
-    </select></label>
+    </select></label>`}
     ${modifiers.length ? `<ul class="tags" aria-label="Occupation skill bonuses">
       ${modifiers.map(modifier => `<li>${html(modifier)}</li>`).join("")}
     </ul>` : ""}
@@ -91,36 +115,38 @@ function occupationPanel(build) {
 function buildSummary(build) {
   const hasTraits = build.traits.length || build.grants.length;
   return `<section class="card points-card" aria-labelledby="points-heading">
-    <div class="points-label" id="points-heading">POINTS REMAINING</div>
     <div class="points-row"><output id="points-total" class="${build.points < 0 ? "bad" : ""}">${signed(build.points)}</output>
+      <h2 id="points-heading">Points remaining</h2>
       <span class="status ${build.valid ? "covered" : "gap"}">${build.valid ? "Ready" : "Needs changes"}</span>
     </div>
     ${build.points < 0 ? `<p class="issue">Recover ${Math.abs(build.points)} trait ${build.points === -1 ? "point" : "points"} to use this build.</p>` : ""}
     ${build.penalty ? `<p class="subtle small">Server penalty ${signed(-build.penalty)} points</p>` : ""}
     ${build.unavailable.length ? `<p class="issue">Unavailable under server rules: ${html(build.unavailable.map(trait => trait.name).join(", "))}.</p>` : ""}
     ${build.conflicts.length ? `<p class="issue">Resolve conflicting traits: ${html(build.conflicts.map(trait => trait.name).join(", "))}.</p>` : ""}
-    <div class="chosen">
-      <h2>Selected traits</h2>
+  </section>
+  <section class="card chosen" aria-labelledby="chosen-heading">
+      <h2 id="chosen-heading" class="pane-heading">Selected traits</h2>
+      <div class="chosen-body" data-menu-scroll="chosen">
       ${hasTraits ? `<ul class="chosen-list">
         ${build.grants.map(trait => `<li><span title="${html(traitNotes[trait.id] ?? "")}">${html(trait.name)}</span><small>Occupation</small></li>`).join("")}
         ${build.traits.map(trait => `<li><span>${html(trait.name)}</span>
           <button type="button" class="icon-button" id="remove-${encodeURIComponent(trait.id)}" data-action="trait"
             data-id="${html(trait.id)}" aria-label="Remove ${html(trait.name)}">×</button></li>`).join("")}
-        </ul>` : '<p class="subtle small">No traits selected yet.</p>'}
-    </div>
+        </ul>` : '<p class="empty">No traits selected.</p>'}
+      </div>
   </section>`;
 }
 
 function skillSummary(build, character) {
   const rows = skills.filter(({ id }) => build.starting[id] > 0 || Object.hasOwn(character.levels, id));
   return `<section class="card skill-card" aria-labelledby="skill-summary-heading">
-    <div class="card-heading"><h2 id="skill-summary-heading">Starting skills</h2>
+    <div class="pane-heading"><h2 id="skill-summary-heading">Starting skills</h2>
       <button type="button" class="text-button" data-action="editor-tab" data-id="skills">View all</button>
     </div>
     <ul class="skill-overview">${rows.map(({ id, name }) => `<li>
-      <div><span>${name}</span><b>${build.starting[id]}${Object.hasOwn(character.levels, id)
-        ? ` <span class="planned">→ ${build.levels[id]}</span>` : ""}</b></div>
-      <progress max="10" value="${build.starting[id]}" aria-label="${name} starting level"></progress>
+      <span>${name}</span><b>${build.starting[id]}${Object.hasOwn(character.levels, id)
+        ? ` <span class="planned">→ ${build.levels[id]}</span>` : ""}</b>
+      <span class="skill-meter"><progress max="10" value="${build.starting[id]}" aria-label="${name} starting level"></progress></span>
     </li>`).join("")}</ul>
   </section>`;
 }
@@ -132,7 +158,7 @@ export function presetOptions(presets, prompt) {
 
 function presetPanel(presets, presetId) {
   return `<section class="card preset-card" aria-labelledby="preset-heading">
-    <div class="card-heading"><h2 id="preset-heading">Saved presets</h2></div>
+    <h2 id="preset-heading" class="pane-heading">Saved presets</h2>
     ${presets.length ? `<label><span class="sr-only">Saved preset</span>
       <select id="preset-choice">${presetOptions(presets, "Choose a preset")}</select>
     </label><div class="preset-actions">
@@ -202,7 +228,7 @@ function appearancePanel(character, clothesOpen) {
   const hair = catalog.hair[look.body].find(item => item.id === look.hair)?.name ?? "Bald";
   return `<div class="appearance-layout">
     <figure class="avatar-frame">
-      <canvas id="avatar" width="600" height="800" role="img" aria-label="Illustrated character preview"></canvas>
+      <canvas id="avatar" width="150" height="200" role="img" aria-label="Illustrated character preview"></canvas>
       <figcaption>Illustrated preview <span aria-hidden="true">/</span> ${html(hair)}</figcaption>
     </figure>
     <div class="appearance-controls">
@@ -244,17 +270,19 @@ export function renderEditor({ character, rules, mode, name, presets, presetId, 
       <button type="button" class="button primary" data-action="save-preset" id="save-preset">Save preset</button>
     </div>
   </div>
-  <div class="editor-grid">
-    <div class="editor-main">
-      ${occupationPanel(build)}
-      <section class="card editor-panel" aria-label="Character details">
-        <nav class="tabs" aria-label="Character details">
-          ${sections.map(([id, label]) => `<button type="button" id="tab-${id}" data-action="editor-tab" data-id="${id}" ${pressed(tab === id)}>${label}</button>`).join("")}
-        </nav>
-        ${tab === "appearance" ? appearancePanel(character, clothesOpen)
-          : tab === "skills" ? skillEditor(build, character) : traitsPanel(build, rules, query, filter)}
-      </section>
-    </div>
+  <div class="editor-toolbar">
+    <nav class="tabs" aria-label="Character details">
+      ${sections.map(([id, label]) => `<button type="button" id="tab-${id}" data-action="editor-tab" data-id="${id}" ${pressed(tab === id)}>${label}</button>`).join("")}
+    </nav>
+    ${tab === "traits" ? traitToolbar(query, filter) : ""}
+  </div>
+  <div class="editor-grid ${tab === "traits" ? "traits-workspace" : "detail-workspace"}">
+    ${occupationPanel(build, tab === "traits")}
+    <section class="editor-panel ${tab === "traits" ? "" : "card"}" aria-label="Character details">
+      ${tab === "appearance" ? appearancePanel(character, clothesOpen)
+        : tab === "skills" ? skillEditor(build, character)
+          : `<div class="trait-list" id="trait-list">${renderTraits(build, rules, query, filter)}</div>`}
+    </section>
     <aside class="editor-side" aria-label="Build summary">
       ${renderSidebar(build, character, presets, presetId, mode)}
     </aside>
