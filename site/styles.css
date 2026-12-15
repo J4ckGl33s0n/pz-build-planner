@@ -204,7 +204,7 @@ label.occupation-entry { position: relative; display: block; }
   width: var(--job-icon-size);
   height: var(--job-icon-size);
   display: block;
-  background: url("./occupation-icons.png") no-repeat calc(-1 * var(--job-icon-size) * var(--icon-index)) 0;
+  background: url("./occupation-icons.png?v=e2ff650") no-repeat calc(-1 * var(--job-icon-size) * var(--icon-index)) 0;
   background-size: calc(var(--job-icon-size) * 25) var(--job-icon-size);
   image-rendering: pixelated;
   opacity: .94;
@@ -249,7 +249,7 @@ label.occupation-entry { position: relative; display: block; }
   display: block;
   width: 20px;
   height: 20px;
-  background: url("./trait-icons.png") no-repeat calc(-20px * var(--tile-x, -1)) calc(-20px * var(--tile-y, -1));
+  background: url("./trait-icons.png?v=e2ff650") no-repeat calc(-20px * var(--tile-x, -1)) calc(-20px * var(--tile-y, -1));
   image-rendering: pixelated;
 }
 .empty { color: var(--muted); padding: 7px 8px; font-size: 12px; }
