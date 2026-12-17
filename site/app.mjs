@@ -3,7 +3,7 @@ import {
   changeOccupation, chooseClothing, coverage, createCharacter, createState, evaluate, fitAppearance,
   integerIn, readState, traitAvailable, traitById, traitConflict,
 } from "./model.mjs";
-import { html, presetOptions, renderEditor, renderRoster, renderSidebar, renderTraits } from "./render.mjs?v=preview";
+import { html, presetOptions, renderEditor, renderRoster, renderSidebar, renderTraits } from "./render.mjs?v=trait-details";
 import { exportPreset, readShare, shareUrl } from "./transfer.mjs";
 import { drawAvatar } from "./preview.mjs";
 
@@ -386,6 +386,11 @@ const actions = {
     render(button.id, false);
   },
   trait: button => toggleTrait(button.dataset.id, button.id),
+  "trait-info": button => {
+    const detail = button.popoverTargetElement;
+    detail.showPopover({ source: button });
+    detail.focus({ preventScroll: true });
+  },
   body: button => updateCharacter(character => {
     character.appearance.body = button.dataset.id;
     fitAppearance(character);
@@ -420,6 +425,42 @@ document.addEventListener("click", event => {
   const button = event.target.closest("button[data-action]");
   if (button && !button.disabled) actions[button.dataset.action]?.(button);
 });
+
+function hoverTrait(event) {
+  if (event.pointerType === "touch") return;
+  const row = event.target.closest("[data-trait-row]");
+  if (!row || row.contains(event.relatedTarget)) return;
+  const detail = row.querySelector(".trait-detail");
+  if (event.type === "pointerover") {
+    detail.showPopover({ source: row.querySelector(".trait-info") });
+  } else if (!detail.contains(document.activeElement)) {
+    detail.hidePopover();
+  }
+}
+
+main.addEventListener("pointerover", hoverTrait);
+main.addEventListener("pointerout", hoverTrait);
+main.addEventListener("beforetoggle", event => {
+  const detail = event.target;
+  if (event.newState !== "open" || !detail.classList.contains("trait-detail")) return;
+  const { left, right, top, bottom } = detail.parentElement.getBoundingClientRect();
+  const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const sideRoom = Math.max(left, width - right);
+  const beside = sideRoom >= 256;
+  const above = top > height - bottom;
+  const cardWidth = Math.min(336, (beside ? sideRoom : width) - 16);
+  const cardLeft = beside ? (left > width - right ? left - cardWidth : right)
+    : Math.min(Math.max(8, left), width - cardWidth - 8);
+  const inset = Math.max(0, above ? height - (beside ? bottom : top) : (beside ? top : bottom));
+  detail.style.width = `${cardWidth}px`;
+  detail.style.left = `${cardLeft}px`;
+  detail.style.top = above ? "auto" : `${inset}px`;
+  detail.style.bottom = above ? `${inset}px` : "auto";
+  detail.style.maxHeight = `${Math.min(420, height - inset - 8)}px`;
+}, true);
+
+document.addEventListener("scroll", event => event.target.querySelector(".trait-detail:popover-open")?.hidePopover(), true);
+window.addEventListener("resize", () => main.querySelector(".trait-detail:popover-open")?.hidePopover());
 
 main.addEventListener("input", event => {
   const target = event.target;

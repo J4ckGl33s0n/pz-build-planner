@@ -52,7 +52,27 @@ def id_list(row, field):
     return [key.removeprefix("base:") for key in row.get(field, "").split(";") if key]
 
 
-def creation_rows(media, ui, kind):
+def recipe_details(grants, translations):
+    knowledge_names = {
+        "Basic Mechanics": "Basic Mechanics (standard vehicles)",
+        "Intermediate Mechanics": "Intermediate Mechanics (commercial vehicles)",
+        "Herbalist": "Recognize medicinal herbs and identify poisonous berries and mushrooms",
+        "Nutritionist": "See nutrition information for all food",
+    }
+    recipes, knowledge, crops = [], [], []
+    for grant in grants:
+        if grant.endswith(" growing season"):
+            crops.append(grant.removesuffix(" growing season").title())
+        elif grant in knowledge_names:
+            knowledge.append(knowledge_names[grant])
+        else:
+            recipes.append(translations[grant])
+    if crops:
+        knowledge.append("Growing seasons for " + ", ".join(sorted(crops)))
+    return {key: values for key, values in (("recipes", recipes), ("knowledge", knowledge)) if values}
+
+
+def creation_rows(media, ui, kind, recipe_names=None):
     path = media / f"scripts/generated/characters/character_{kind}s.txt"
     for key, row in script_rows(path, f"character_{kind}_definition"):
         skills = {
@@ -74,6 +94,8 @@ def creation_rows(media, ui, kind):
                 result["free"] = True
             if row["DisabledInMultiplayer"] == "true":
                 result["soloOnly"] = True
+            if recipes := id_list(row, "GrantedRecipes"):
+                result.update(recipe_details(recipes, recipe_names))
         yield result
 
 
@@ -88,6 +110,35 @@ def lua_tables(source, keys):
                 if depth == 0:
                     yield match[1], source[match.end():end]
                     break
+
+
+def foraging_bonuses(media, ig):
+    # shortcut: reads the vanilla Lua tables as literals, evaluate Lua if modifiers become computed.
+    source = re.sub(r"--[^\n]*", "", read(media / "lua/shared/Foraging/forageSkills.lua"))
+    definitions = next(lua_tables(source, r"\b(forageSkillDefinitions)"))[1]
+    category_names = {"FishBait": ig["IGUI_ScavengeUI_FishBait"]}
+    result = {}
+    for _, body in lua_tables(definitions, r"(?m)^[ \t]*(\w+)"):
+        row = fields(body)
+        if row.get("type") != '"trait"':
+            continue
+        trait = row["name"].strip('"').lower()
+        bonuses = []
+        if radius := float(row["visionBonus"]):
+            unit = "tile" if abs(radius) == 1 else "tiles"
+            condition = " without corrective glasses" if "doGlassesCheck" in body else ""
+            bonuses.append(f"{radius:+g} {unit} to search radius{condition}".replace("-", "−"))
+        for field, label in (("weatherEffect", "weather"), ("darknessEffect", "darkness")):
+            if value := int(row[field]):
+                bonuses.append(f"{value}% less {label} penalty")
+        categories = {}
+        for category, value in re.findall(r'\["(\w+)"\]\s*=\s*(-?\d+)', body):
+            label = category_names.get(category) or ig[f"IGUI_SearchMode_Categories_{category}"]
+            categories.setdefault(int(value), []).append(label)
+        for value, labels in categories.items():
+            bonuses.append(f"{value:+d}% detection range for " + ", ".join(labels))
+        result[trait] = bonuses
+    return result
 
 
 def wardrobe_source(path, keys):
@@ -199,8 +250,15 @@ def main():
     media = args.install / "media"
     english = media / "lua/shared/Translate/EN"
     ui, ig, items = (json.loads(read(english / f"{file}.json")) for file in ("UI", "IG_UI", "ItemName"))
+    recipes = json.loads(read(english / "Recipes.json"))
+    recipes["Dome_Kiln"] = ig["IGUI_CraftingWindow_DomeKiln"]
     jobs = list(creation_rows(media, ui, "profession"))
-    traits = list(creation_rows(media, ui, "trait"))
+    traits = list(creation_rows(media, ui, "trait", recipes))
+    foraging = foraging_bonuses(media, ig)
+    for trait in traits:
+        if bonuses := foraging.pop(trait["id"], []):
+            trait["foraging"] = bonuses
+    assert not foraging, foraging.keys()
     skills = [
         {"id": key, "name": name, "group": group}
         for group, rows in SKILLS.items() for key, name in rows.items()

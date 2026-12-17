@@ -9,7 +9,7 @@ import {
 } from "../site/model.mjs";
 import { exportPreset, readShare, shareUrl } from "../site/transfer.mjs";
 import { decodePreview } from "../site/preview.mjs";
-import { renderRoster } from "../site/render.mjs";
+import { renderRoster, renderSidebar, renderTraits } from "../site/render.mjs";
 
 test("the pinned catalog contains the vanilla character creation options", () => {
   assert.equal(gameVersion, "42.23.0");
@@ -55,6 +55,22 @@ test("occupation, traits, physical baselines, and granted traits determine start
   assert.equal(evaluate(character).starting.Cooking, 4);
   assert.equal(traitConflict("weak", "strong"), true);
   assert.equal(traitConflict("strong", "weak"), true);
+});
+
+test("trait details expose effects, foraging, recipes and occupation-granted traits", () => {
+  const character = createCharacter();
+  changeOccupation(character, "parkranger");
+  character.traits = ["allthumbs"];
+  const build = evaluate(character);
+  const choices = renderTraits(build, null, "", "all");
+  assert.match(choices, /id="trait-dextrous"[^>]*aria-disabled="true"/);
+  assert.match(choices, /id="choice-details-dextrous" popover[\s\S]*?Item transfers take half as long\./);
+  assert.match(choices, /<h4>Foraging<\/h4><ul><li>−2 tiles to search radius without corrective glasses/);
+  assert.match(choices, /<h4>Starting recipes<\/h4><ul><li>Make Glass Jar<\/li>/);
+  assert.equal(traits.find(({ id }) => id === "blacksmith").recipes.length, 80);
+  const sidebar = renderSidebar(build, character, [], "", "draft");
+  assert.match(sidebar, /popovertarget="chosen-details-herbalist_prof"/);
+  assert.match(sidebar, /<h4>Starting knowledge<\/h4><ul><li>Recognize medicinal herbs/);
 });
 
 test("server settings apply free points, each trait penalty and both sleep flags", () => {

@@ -1,7 +1,7 @@
 import { appearanceCatalog as catalog, occupations, skills, traits } from "./catalog.mjs";
 import { clothingOptions, evaluate, skillById, traitAvailable, traitConflict } from "./model.mjs";
 import { traitIconIds } from "./trait-icons.mjs";
-import { traitNotes } from "./trait-notes.mjs";
+import { traitEffects, traitNotes } from "./trait-notes.mjs?v=trait-details";
 
 const byName = (a, b) => a.name.localeCompare(b.name);
 const sortedTraits = traits.filter(trait => !trait.free)
@@ -44,6 +44,24 @@ function traitIcon(id) {
   return `<span class="trait-icon"${position} aria-hidden="true"></span>`;
 }
 
+function traitDetails(trait, context, reason = "") {
+  const id = `${context}-details-${encodeURIComponent(trait.id)}`;
+  const detail = traitDescription(trait);
+  const sections = [
+    ["Effects", traitEffects[trait.id]], ["Foraging", trait.foraging],
+    ["Starting recipes", trait.recipes], ["Starting knowledge", trait.knowledge],
+  ];
+  return `<button type="button" class="trait-info" id="${id}-button" data-action="trait-info"
+      popovertarget="${id}" popovertargetaction="show" aria-label="Details for ${html(trait.name)}">ⓘ</button>
+    <div class="trait-detail" id="${id}" popover role="region" aria-labelledby="${id}-heading" tabindex="0">
+      <h3 id="${id}-heading">${html(trait.name)}</h3>
+      ${detail ? `<p class="subtle">${html(detail)}</p>` : ""}
+      ${reason ? `<p class="issue">${html(reason)}</p>` : ""}
+      ${sections.filter(([, lines]) => lines?.length).map(([label, lines]) =>
+        `<h4>${label}</h4><ul>${lines.map(line => `<li>${html(line)}</li>`).join("")}</ul>`).join("")}
+    </div>`;
+}
+
 function traitButton(trait, build, rules) {
   const picked = build.traits.some(item => item.id === trait.id);
   const active = [...build.traits, ...build.grants];
@@ -53,15 +71,18 @@ function traitButton(trait, build, rules) {
     ? (trait.soloOnly ? "Single-player trait" : "Requires sleep allowed and needed")
     : conflicting ? "Conflicts with " + conflicting.name : "";
   const detail = traitDescription(trait);
-  return `<button type="button" class="trait ${trait.cost > 0 ? "positive" : "negative"} ${picked ? "picked" : ""}" data-action="trait" data-id="${html(trait.id)}"
-      id="trait-${encodeURIComponent(trait.id)}" ${pressed(picked)} aria-disabled="${Boolean(reason && !picked)}" title="${html([detail, reason].filter(Boolean).join(" · "))}">
-    ${traitIcon(trait.id)}
-    <span class="trait-copy"><strong>${html(trait.name)}</strong>
-      ${detail ? `<small>${html(detail)}</small>` : ""}
-      ${reason ? `<small class="trait-reason">${html(reason)}</small>` : ""}
-    </span>
-    ${score(trait.cost, trait.cost > 0 ? "spend" : "earn")}
-  </button>`;
+  return `<div class="trait-choice" data-trait-row>
+    <button type="button" class="trait ${trait.cost > 0 ? "positive" : "negative"} ${picked ? "picked" : ""}" data-action="trait" data-id="${html(trait.id)}"
+        id="trait-${encodeURIComponent(trait.id)}" ${pressed(picked)} aria-disabled="${Boolean(reason && !picked)}">
+      ${traitIcon(trait.id)}
+      <span class="trait-copy"><strong>${html(trait.name)}</strong>
+        ${detail ? `<small>${html(detail)}</small>` : ""}
+        ${reason ? `<small class="trait-reason">${html(reason)}</small>` : ""}
+      </span>
+      ${score(trait.cost, trait.cost > 0 ? "spend" : "earn")}
+    </button>
+    ${traitDetails(trait, "choice", reason)}
+  </div>`;
 }
 
 export function renderTraits(build, rules, query, filter) {
@@ -137,11 +158,12 @@ function buildSummary(build) {
       <h2 id="chosen-heading" class="pane-heading">Selected traits</h2>
       <div class="chosen-body" data-menu-scroll="chosen">
       ${hasTraits ? `<ul class="chosen-list">
-        ${[...build.grants, ...build.traits].map(trait => `<li title="${html(traitDescription(trait))}">
+        ${[...build.grants, ...build.traits].map(trait => `<li data-trait-row>
           ${traitIcon(trait.id)}<span>${html(trait.name)}</span>
           ${build.grants.includes(trait) ? "<small>Occupation</small>"
             : `<button type="button" class="icon-button" id="remove-${encodeURIComponent(trait.id)}" data-action="trait"
               data-id="${html(trait.id)}" aria-label="Remove ${html(trait.name)}">×</button>`}
+          ${traitDetails(trait, "chosen")}
         </li>`).join("")}
         </ul>` : '<p class="empty">No traits selected.</p>'}
       </div>

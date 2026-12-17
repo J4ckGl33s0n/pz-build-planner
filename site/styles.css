@@ -219,6 +219,11 @@ label.occupation-entry { position: relative; display: block; }
 .trait-list { display: grid; gap: 8px; }
 .trait-choices { height: var(--trait-height); }
 .trait-section:only-child .trait-choices { height: calc(var(--trait-height) * 2 + 36px); }
+.trait-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  border-bottom: 1px solid var(--faint-line);
+}
 .trait {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) 27px;
@@ -228,7 +233,6 @@ label.occupation-entry { position: relative; display: block; }
   min-height: 30px;
   padding: 3px 6px;
   border: 0;
-  border-bottom: 1px solid var(--faint-line);
   border-radius: 0;
   background: transparent;
   text-align: left;
@@ -245,6 +249,32 @@ label.occupation-entry { position: relative; display: block; }
 .trait-copy strong { display: block; line-height: 1.28; font-size: 12px; }
 .trait-copy small { display: block; font-size: 11px; line-height: 1.28; color: var(--muted); }
 .trait-copy .trait-reason { color: #d2ad8b; }
+.trait-info {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.trait-info:hover, .trait-info:focus-visible { background: var(--hover); color: var(--text); outline-offset: -2px; }
+.trait-detail {
+  inset: auto;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  background: var(--bar);
+  color: var(--text);
+  box-shadow: 0 4px 14px #0007;
+}
+.trait-detail:focus-visible { outline: 1px solid var(--focus); }
+.trait-detail p { margin-top: 4px; }
+.trait-detail h4 { margin: 9px 0 3px; font-size: 12px; color: var(--focus); }
+.trait-detail ul { padding-left: 16px; }
+.trait-detail li + li { margin-top: 2px; }
 .trait-icon {
   display: block;
   width: 20px;
@@ -255,9 +285,9 @@ label.occupation-entry { position: relative; display: block; }
 .empty { color: var(--muted); padding: 7px 8px; font-size: 12px; }
 
 .chosen-body { min-height: 105px; max-height: var(--trait-height); }
-.chosen-list li {
+.chosen-list > li {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto 24px;
   align-items: center;
   gap: 6px;
   min-height: 27px;
