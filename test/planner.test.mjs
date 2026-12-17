@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { appearanceCatalog, gameVersion, occupations, skills, traits } from "../site/catalog.mjs";
+import { mods } from "../site/mods.mjs";
 import { traitIconIds } from "../site/trait-icons.mjs";
 import {
-  changeOccupation, chooseClothing, clothingOptions, coverage, createCharacter, createState,
+  changeMods, changeOccupation, chooseClothing, clothingOptions, coverage, createCharacter, createState,
   defaultRules, evaluate, fitAppearance, isCharacter, readState, traitConflict,
 } from "../site/model.mjs";
 import { exportPreset, readShare, shareUrl } from "../site/transfer.mjs";
 import { decodePreview } from "../site/preview.mjs";
-import { renderRoster, renderSidebar, renderTraits } from "../site/render.mjs";
+import { renderEditor, renderRoster, renderSidebar, renderTraits } from "../site/render.mjs";
 
 test("the pinned catalog contains the vanilla character creation options", () => {
   assert.equal(gameVersion, "42.23.0");
@@ -71,6 +72,91 @@ test("trait details expose effects, foraging, recipes and occupation-granted tra
   const sidebar = renderSidebar(build, character, [], "", "draft");
   assert.match(sidebar, /popovertarget="chosen-details-herbalist_prof"/);
   assert.match(sidebar, /<h4>Starting knowledge<\/h4><ul><li>Recognize medicinal herbs/);
+});
+
+test("the deployed page loads an icon for each Somewhat Traits entry with artwork", async () => {
+  const [page, stylesheet] = await Promise.all([
+    readFile(new URL("../site/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../site/mod-icons.css", import.meta.url), "utf8"),
+  ]);
+  assert.match(page, /href="\.\/mod-icons\.css"/);
+  const iconNames = Array.from(stylesheet.matchAll(/\[data-mod-icon="([^"]+)"\]/g), match => match[1]);
+  assert.deepEqual(iconNames, mods.get("SomewhatTraits").traits.flatMap(trait => trait.icon ?? []));
+});
+
+test("Somewhat Traits modules stack and follow characters into presets, links, roster coverage and game exports", () => {
+  const state = createState();
+  delete state.draft.mods;
+  assert.ok(isCharacter(readState(JSON.stringify(state)).draft));
+
+  const character = state.draft;
+  const enabled = ["SomewhatTraits", "SomewhatTraitsSkills"];
+  assert.deepEqual(changeMods(character, enabled), []);
+  character.traits = ["swtraits:swbouncer", "swtraitsskills:swlongblade_skill", "swtraits:swbrittle"];
+  const build = evaluate(character, defaultRules);
+  assert.equal(build.points, 6);
+  assert.equal(build.starting.LongBlade, 1);
+  assert.equal(build.valid, true);
+  assert.equal(build.catalog.traits.size, traits.length + 32 + 35);
+
+  const afraid = evaluate({ ...character, traits: ["hemophobic"] });
+  const choices = renderTraits(afraid, null, "somewhat", "all");
+  assert.match(choices, /id="trait-swtraits%3Aswparamedic"[^>]*aria-disabled="true"/);
+  assert.match(choices, /data-mod-icon="SomewhatTraits\/trait_swparamedic\.png"/);
+  assert.match(renderSidebar(build, character, [], "", "draft"), /data-mod-icon="SomewhatTraits\/trait_swbouncer\.png"/);
+  assert.match(choices, /\+1 Long Blade/);
+  assert.match(renderTraits(build, null, "gardener", "all"), /Watering actions take half as long.*transferring water containers/);
+  assert.match(renderTraits(build, null, "handy", "all"), /demolition, painting, plastering and plumbing/);
+  assert.match(renderTraits(build, null, "squirrel", "all"), /Wakeful or Sleepyhead cuts this fatigue reduction in half/);
+  assert.match(renderTraits(build, null, "injured", "all"), /Fast Healer lowers the starting fracture severity/);
+  assert.doesNotMatch(renderTraits(evaluate(createCharacter()), null, "", "all"), /Somewhat Traits|Watering actions take half as long/);
+
+  state.presets.push({ id: "saved-mods", name: "Swordsman", character: structuredClone(character) });
+  state.players.push({ id: "member-mods", name: "Shawn", character: structuredClone(character) });
+  const restored = readState(JSON.stringify(state));
+  assert.deepEqual(restored, state);
+  assert.equal(coverage(restored.players, defaultRules).rows.find(row => row.id === "LongBlade").level, 1);
+  const link = shareUrl("https://example.com/planner/", "Swordsman", character, defaultRules);
+  assert.deepEqual(readShare(new URL(link).hash).character, character);
+  assert.equal(exportPreset("build", "Modded", character).entry, "Modded:unemployed;swbouncer;swlongblade_skill;swbrittle;");
+  for (const badMods of [null, ["Unknown"], ["SomewhatTraits", "SomewhatTraits"], ["SomewhatTraits"]]) {
+    assert.equal(isCharacter({ ...character, mods: badMods }), false);
+  }
+
+  assert.deepEqual(changeMods(character, ["SomewhatTraitsSkills"]), ["Bouncer", "Brittle"]);
+  assert.deepEqual(character.traits, ["swtraitsskills:swlongblade_skill"]);
+  const skillsOnly = evaluate(character);
+  assert.equal(skillsOnly.starting.LongBlade, 1);
+  assert.doesNotMatch(renderTraits(skillsOnly, null, "gardener", "all"), /Watering actions take half as long/);
+  assert.doesNotMatch(renderTraits(skillsOnly, null, "", "all"), /data-mod-icon/);
+  assert.ok(isCharacter(character));
+  assert.deepEqual(state.presets[0].character.mods, enabled);
+});
+
+test("modded occupations use the same selection, grants and validation as vanilla occupations", () => {
+  mods.set("TestOccupations", {
+    name: "Test Occupations",
+    occupations: [{ id: "testoccupations:scout", name: "Scout", cost: 1, skills: { Nimble: 2 }, grants: ["desensitized"] }],
+  });
+  try {
+    const character = createCharacter();
+    changeMods(character, ["SomewhatTraits", "TestOccupations"]);
+    character.traits = ["swtraits:swflailer", "swtraits:swacrophobic"];
+    assert.deepEqual(changeOccupation(character, "testoccupations:scout"), ["swtraits:swflailer"]);
+    assert.equal(evaluate(character).starting.Nimble, 2);
+    assert.equal(evaluate(character).points, 4);
+    assert.ok(isCharacter(character));
+    const editor = renderEditor({ character, rules: null, presets: [], tab: "traits", query: "", filter: "all" });
+    assert.match(editor, /value="testoccupations:scout" checked/);
+    assert.match(editor, /Scout · Test Occupations/);
+    assert.equal(exportPreset("build", "Scout", character).entry, "Scout:scout;swacrophobic;");
+    assert.deepEqual(changeMods(character, ["SomewhatTraits"]), ["Scout"]);
+    assert.equal(character.occupation, "unemployed");
+    assert.deepEqual(character.traits, ["swtraits:swacrophobic"]);
+    assert.ok(isCharacter(character));
+  } finally {
+    mods.delete("TestOccupations");
+  }
 });
 
 test("server settings apply free points, each trait penalty and both sleep flags", () => {

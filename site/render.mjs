@@ -1,13 +1,9 @@
-import { appearanceCatalog as catalog, occupations, skills, traits } from "./catalog.mjs";
+import { appearanceCatalog as catalog, skills } from "./catalog.mjs";
 import { clothingOptions, evaluate, skillById, traitAvailable, traitConflict } from "./model.mjs";
 import { traitIconIds } from "./trait-icons.mjs";
 import { traitEffects, traitNotes } from "./trait-notes.mjs?v=trait-details";
 
 const byName = (a, b) => a.name.localeCompare(b.name);
-const sortedTraits = traits.filter(trait => !trait.free)
-  .sort((a, b) => Math.abs(a.cost) - Math.abs(b.cost) || byName(a, b));
-const sortedJobs = occupations.toSorted((a, b) =>
-  Number(b.id === "unemployed") - Number(a.id === "unemployed") || byName(a, b));
 const jobIcons = [
   "unemployed", "fireofficer", "policeofficer", "parkranger", "constructionworker", "securityguard",
   "carpenter", "burglar", "chef", "repairman", "farmer", "fisherman", "doctor", "veteran", "nurse",
@@ -36,25 +32,30 @@ const pressed = yes => `aria-pressed="${Boolean(yes)}"`;
 const score = (cost, type) => `<span class="score ${type}">${signed(cost)}</span>`;
 const skillDeltas = source => Object.entries(source.skills ?? {})
   .map(([id, level]) => `${signed(level)} ${skillById.get(id).name}`);
-const traitDescription = trait => [skillDeltas(trait).join(" · "), traitNotes[trait.id]].filter(Boolean).join(" · ");
+function traitDescription(trait) {
+  const bonuses = skillDeltas(trait).join(" · ");
+  return [bonuses === trait.name ? "" : bonuses, trait.note ?? traitNotes[trait.id]].filter(Boolean).join(" · ");
+}
 
-function traitIcon(id) {
-  const index = traitIcons.get(id);
+function traitIcon(trait) {
+  const index = traitIcons.get(trait.id);
   const position = index === undefined ? "" : ` style="--tile-x:${index % 12};--tile-y:${Math.floor(index / 12)}"`;
-  return `<span class="trait-icon"${position} aria-hidden="true"></span>`;
+  const icon = trait.icon ? ` data-mod-icon="${html(trait.icon)}"` : "";
+  return `<span class="trait-icon"${position}${icon} aria-hidden="true"></span>`;
 }
 
 function traitDetails(trait, context, reason = "") {
   const id = `${context}-details-${encodeURIComponent(trait.id)}`;
   const detail = traitDescription(trait);
   const sections = [
-    ["Effects", traitEffects[trait.id]], ["Foraging", trait.foraging],
+    ["Effects", [...(traitEffects[trait.id] ?? []), ...(trait.effects ?? [])]], ["Foraging", trait.foraging],
     ["Starting recipes", trait.recipes], ["Starting knowledge", trait.knowledge],
   ];
   return `<button type="button" class="trait-info" id="${id}-button" data-action="trait-info"
       popovertarget="${id}" popovertargetaction="show" aria-label="Details for ${html(trait.name)}">ⓘ</button>
     <div class="trait-detail" id="${id}" popover role="region" aria-labelledby="${id}-heading" tabindex="0">
       <h3 id="${id}-heading">${html(trait.name)}</h3>
+      ${trait.mod ? `<p class="subtle small">${html(trait.mod)}</p>` : ""}
       ${detail ? `<p class="subtle">${html(detail)}</p>` : ""}
       ${reason ? `<p class="issue">${html(reason)}</p>` : ""}
       ${sections.filter(([, lines]) => lines?.length).map(([label, lines]) =>
@@ -65,8 +66,8 @@ function traitDetails(trait, context, reason = "") {
 function traitButton(trait, build, rules) {
   const picked = build.traits.some(item => item.id === trait.id);
   const active = [...build.traits, ...build.grants];
-  const conflicting = picked ? null : active.find(item => traitConflict(trait.id, item.id));
-  const available = traitAvailable(trait.id, rules);
+  const conflicting = picked ? null : active.find(item => traitConflict(trait.id, item.id, build.catalog.traits));
+  const available = traitAvailable(trait.id, rules, build.catalog.traits);
   const reason = !available
     ? (trait.soloOnly ? "Single-player trait" : "Requires sleep allowed and needed")
     : conflicting ? "Conflicts with " + conflicting.name : "";
@@ -74,7 +75,7 @@ function traitButton(trait, build, rules) {
   return `<div class="trait-choice" data-trait-row>
     <button type="button" class="trait ${trait.cost > 0 ? "positive" : "negative"} ${picked ? "picked" : ""}" data-action="trait" data-id="${html(trait.id)}"
         id="trait-${encodeURIComponent(trait.id)}" ${pressed(picked)} aria-disabled="${Boolean(reason && !picked)}">
-      ${traitIcon(trait.id)}
+      ${traitIcon(trait)}
       <span class="trait-copy"><strong>${html(trait.name)}</strong>
         ${detail ? `<small>${html(detail)}</small>` : ""}
         ${reason ? `<small class="trait-reason">${html(reason)}</small>` : ""}
@@ -87,10 +88,13 @@ function traitButton(trait, build, rules) {
 
 export function renderTraits(build, rules, query, filter) {
   const words = query.toLowerCase().trim().split(/\s+/);
-  const rows = sortedTraits.filter(trait => {
-    const text = [trait.name, ...skillDeltas(trait), traitNotes[trait.id]].join(" ").toLowerCase();
-    return words.every(word => text.includes(word));
-  });
+  const rows = Array.from(build.catalog.traits.values())
+    .filter(trait => {
+      if (trait.free) return false;
+      const text = [trait.name, traitDescription(trait), trait.mod].join(" ").toLowerCase();
+      return words.every(word => text.includes(word));
+    })
+    .sort((a, b) => Math.abs(a.cost) - Math.abs(b.cost) || byName(a, b));
   return [["positive", "Positive traits"], ["negative", "Negative traits"]]
     .filter(([kind]) => filter === "all" || filter === kind)
     .map(([kind, title]) => {
@@ -121,20 +125,23 @@ function traitToolbar(query, filter) {
 function occupationPanel(build, fullList) {
   const job = build.occupation;
   const modifiers = skillDeltas(job);
+  const sortedJobs = Array.from(build.catalog.occupations.values()).sort((a, b) =>
+    Number(b.id === "unemployed") - Number(a.id === "unemployed") || byName(a, b));
+  const label = option => html(option.mod ? option.name + " · " + option.mod : option.name);
   return `<section class="card occupation-card" aria-labelledby="occupation-heading">
     <div class="pane-heading"><h2 id="occupation-heading">Occupations</h2><span class="column-label">Points</span></div>
     ${fullList ? `<div class="occupation-list" role="radiogroup" aria-labelledby="occupation-heading" data-menu-scroll="occupations">
       ${sortedJobs.map(option => `<label class="occupation-entry">
-        <input class="sr-only" type="radio" name="occupation" id="occupation-${option.id}" data-occupation
+        <input class="sr-only" type="radio" name="occupation" id="occupation-${encodeURIComponent(option.id)}" data-occupation
           value="${html(option.id)}"${checked(job.id === option.id)}>
         <span class="occupation-row">
-          <span class="occupation-icon" style="--icon-index:${Math.max(0, jobIcons.indexOf(option.id))}" aria-hidden="true"></span>
-          <span>${html(option.name)}</span>
+          <span class="occupation-icon" style="--icon-index:${jobIcons.indexOf(option.id)}" aria-hidden="true"></span>
+          <span>${label(option)}</span>
           ${score(option.cost, option.cost < 0 ? "spend" : "earn")}
         </span>
       </label>`).join("")}
     </div>` : `<label class="occupation-select"><span class="sr-only">Occupation</span><select id="occupation">
-      ${sortedJobs.map(option => `<option value="${html(option.id)}"${selected(job.id === option.id)}>${html(option.name)}</option>`).join("")}
+      ${sortedJobs.map(option => `<option value="${html(option.id)}"${selected(job.id === option.id)}>${label(option)}</option>`).join("")}
     </select></label>`}
     ${modifiers.length ? `<ul class="tags" aria-label="Occupation skill bonuses">
       ${modifiers.map(modifier => `<li>${html(modifier)}</li>`).join("")}
@@ -159,7 +166,7 @@ function buildSummary(build) {
       <div class="chosen-body" data-menu-scroll="chosen">
       ${hasTraits ? `<ul class="chosen-list">
         ${[...build.grants, ...build.traits].map(trait => `<li data-trait-row>
-          ${traitIcon(trait.id)}<span>${html(trait.name)}</span>
+          ${traitIcon(trait)}<span>${html(trait.name)}</span>
           ${build.grants.includes(trait) ? "<small>Occupation</small>"
             : `<button type="button" class="icon-button" id="remove-${encodeURIComponent(trait.id)}" data-action="trait"
               data-id="${html(trait.id)}" aria-label="Remove ${html(trait.name)}">×</button>`}
@@ -301,6 +308,7 @@ export function renderEditor({ character, rules, mode, name, presets, presetId, 
     </div>
     <div class="page-actions">
       ${mode === "shared" ? '<button type="button" class="button" data-action="use-shared">Use as my build</button>' : ""}
+      <button type="button" class="button" id="build-mods" data-action="build-mods">Mods${character.mods?.length ? ` (${character.mods.length})` : ""}</button>
       <button type="button" class="button" data-action="share" id="share-build">Share link</button>
       <button type="button" class="button" data-action="export" id="export-build">Export</button>
       <button type="button" class="button primary" data-action="save-preset" id="save-preset">Save preset</button>

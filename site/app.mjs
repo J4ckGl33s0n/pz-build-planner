@@ -1,9 +1,10 @@
 import { gameVersion } from "./catalog.mjs";
 import {
-  changeOccupation, chooseClothing, coverage, createCharacter, createState, evaluate, fitAppearance,
-  integerIn, readState, traitAvailable, traitById, traitConflict,
+  changeMods, changeOccupation, characterCatalog, chooseClothing, coverage, createCharacter, createState,
+  evaluate, fitAppearance, integerIn, readState, traitAvailable, traitConflict,
 } from "./model.mjs";
-import { html, presetOptions, renderEditor, renderRoster, renderSidebar, renderTraits } from "./render.mjs?v=trait-details";
+import { mods } from "./mods.mjs";
+import { html, presetOptions, renderEditor, renderRoster, renderSidebar, renderTraits } from "./render.mjs?v=mod-icons";
 import { exportPreset, readShare, shareUrl } from "./transfer.mjs";
 import { drawAvatar } from "./preview.mjs";
 
@@ -222,6 +223,18 @@ function serverSettings() {
   });
 }
 
+function buildMods() {
+  const enabled = context().character.mods ?? [];
+  formDialog("Character mods", Array.from(mods, ([id, mod]) =>
+    `<label class="check"><input name="mods" type="checkbox" value="${html(id)}"${enabled.includes(id) ? " checked" : ""}>${html(mod.name)}</label>`
+  ).join("") + '<p class="subtle small">Disabling a mod can remove its traits, occupation and clothing from this character.</p>',
+  "Apply mods", data => {
+    const removed = changeMods(context().character, data.getAll("mods"));
+    if (screen !== "shared") persist();
+    if (removed.length) showToast("Removed selections: " + removed.join(", ") + ".");
+  });
+}
+
 function savePreset() {
   formDialog("Save preset", `<label>Preset name<input name="name" maxlength="64" required value="${html(suggestedName())}"></label>`,
   "Save preset", data => {
@@ -269,7 +282,10 @@ function toggleTrait(id, focusId) {
     return;
   }
   const build = evaluate(character, rules);
-  if (!traitAvailable(id, rules) || [...build.traits, ...build.grants].some(item => traitConflict(id, item.id))) return;
+  const entries = build.catalog.traits;
+  const trait = entries.get(id);
+  if (!trait || trait.free || !traitAvailable(id, rules, entries)
+    || [...build.traits, ...build.grants].some(item => traitConflict(id, item.id, entries))) return;
   updateCharacter(draft => draft.traits.push(id), focusId);
 }
 
@@ -297,8 +313,13 @@ function showShare() {
 
 function showExport() {
   exportEntry = "";
+  const requiredMods = new Set((context().character.mods ?? []).flatMap(id => {
+    const mod = mods.get(id);
+    return [...(mod.requires ?? []), mod.name];
+  }));
   showDialog("Export to Project Zomboid", `<div class="dialog-form">
     <label>In-game preset name<input id="export-name" maxlength="64" value="${html(suggestedName())}"></label>
+    ${requiredMods.size ? `<p class="subtle small">Enable ${html([...requiredMods].join(", "))} in the game before loading the build.</p>` : ""}
     <div class="export-buttons">
       <button type="button" class="button primary" data-action="download" data-id="build">Download build</button>
       <button type="button" class="button" data-action="download" data-id="appearance">Download appearance</button>
@@ -369,6 +390,7 @@ const actions = {
     }, true);
   },
   "server-rules": serverSettings,
+  "build-mods": buildMods,
   "coverage-filter": button => {
     coverageFilter = button.dataset.id;
     render(button.id);
@@ -487,7 +509,8 @@ main.addEventListener("change", event => {
   const { id, dataset, value } = target;
   if (id === "occupation" || dataset.occupation !== undefined) {
     updateCharacter(character => {
-      const removed = changeOccupation(character, value).map(trait => traitById.get(trait).name);
+      const { traits } = characterCatalog(character);
+      const removed = changeOccupation(character, value).map(trait => traits.get(trait).name);
       removed.push(...fitAppearance(character));
       if (removed.length) showToast("Removed incompatible selections: " + removed.join(", ") + ".");
     }, id);

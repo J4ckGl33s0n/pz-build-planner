@@ -22,7 +22,8 @@ export function exportPreset(kind, name, character) {
   if (!validPresetName(name)) throw new Error("Use a preset name without slashes, colons, semicolons or quotes.");
   if (!isCharacter(character)) throw new Error("Review the character's appearance and skill selections before exporting.");
   if (kind === "build") {
-    const entry = name + ":" + [character.occupation, ...character.traits].join(";") + ";";
+    const ids = [character.occupation, ...character.traits].map(id => id.split(":").at(-1));
+    const entry = name + ":" + ids.join(";") + ";";
     return { filename: "saved_builds.txt", entry, contents: entry + "\n" };
   }
 

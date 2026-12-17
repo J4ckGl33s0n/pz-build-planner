@@ -1,18 +1,41 @@
 import { appearanceCatalog, occupations, skills, traits } from "./catalog.mjs";
+import { mods } from "./mods.mjs";
 
-export const occupationById = new Map(occupations.map(job => [job.id, job]));
-export const traitById = new Map(traits.map(trait => [trait.id, trait]));
+const vanillaCatalog = {
+  occupations: new Map(occupations.map(job => [job.id, job])),
+  traits: new Map(traits.map(trait => [trait.id, trait])),
+};
 export const skillById = new Map(skills.map(skill => [skill.id, skill]));
 export const sleepTraits = new Set(["insomniac", "needslesssleep", "needsmoresleep"]);
 export const defaultRules = Object.freeze({ freePoints: 0, penalty: 1, sleepAllowed: false, sleepNeeded: false });
 export const defaultTint = "#575d45";
 
+const defaultOccupation = "unemployed";
 const { hair, hairColors, skin, voices, beards, garments, wardrobe, exclusions } = appearanceCatalog;
 const excludedBodies = new Set(exclusions.map(pair => pair.join("|")));
 
+export function characterCatalog(character) {
+  if (!character.mods?.length) return vanillaCatalog;
+  const catalog = {
+    occupations: new Map(vanillaCatalog.occupations),
+    traits: new Map(vanillaCatalog.traits),
+  };
+  for (const id of character.mods) {
+    const mod = mods.get(id);
+    for (const kind of ["occupations", "traits"]) {
+      const entries = catalog[kind];
+      for (const row of mod[kind] ?? []) {
+        entries.set(row.id, { ...entries.get(row.id), ...row, mod: mod.name });
+      }
+    }
+  }
+  return catalog;
+}
+
 export function createCharacter() {
   return {
-    occupation: "unemployed",
+    mods: [],
+    occupation: defaultOccupation,
     traits: [],
     levels: {},
     appearance: {
@@ -37,23 +60,48 @@ export function createCharacter() {
   };
 }
 
-export function traitConflict(id, other) {
+export function traitConflict(id, other, entries = vanillaCatalog.traits) {
   return id === other
-    || Boolean(traitById.get(id)?.conflicts?.includes(other) || traitById.get(other)?.conflicts?.includes(id));
+    || Boolean(entries.get(id)?.conflicts?.includes(other) || entries.get(other)?.conflicts?.includes(id));
 }
 
-export function traitAvailable(id, rules) {
+export function traitAvailable(id, rules, entries = vanillaCatalog.traits) {
   if (!rules) return true;
-  if (traitById.get(id)?.soloOnly) return false;
+  if (entries.get(id)?.soloOnly) return false;
   return !sleepTraits.has(id) || (rules.sleepAllowed && rules.sleepNeeded);
 }
 
 export function changeOccupation(character, id) {
-  const job = occupationById.get(id);
-  const removed = character.traits.filter(trait => job.grants?.some(grant => traitConflict(trait, grant)));
+  const catalog = characterCatalog(character);
+  const job = catalog.occupations.get(id);
+  if (!job) return [];
+  const removed = character.traits.filter(trait => job.grants?.some(grant => traitConflict(trait, grant, catalog.traits)));
   character.occupation = id;
   character.traits = character.traits.filter(trait => !removed.includes(trait));
   return removed;
+}
+
+function validMods(ids) {
+  return Array.isArray(ids) && new Set(ids).size === ids.length && ids.every(id => mods.has(id));
+}
+
+export function changeMods(character, ids) {
+  if (!validMods(ids)) throw new Error("Choose only supported mods.");
+  const previous = characterCatalog(character);
+  const catalog = characterCatalog({ mods: ids });
+  const removed = [];
+  if (!catalog.occupations.has(character.occupation)) {
+    removed.push(previous.occupations.get(character.occupation).name);
+    character.occupation = defaultOccupation;
+  }
+  character.traits = character.traits.filter(id => {
+    const trait = catalog.traits.get(id);
+    if (trait && !trait.free) return true;
+    removed.push(previous.traits.get(id).name);
+    return false;
+  });
+  character.mods = ids.slice();
+  return removed.concat(fitAppearance(character));
 }
 
 function traitPenalty(setting, count) {
@@ -64,9 +112,10 @@ function traitPenalty(setting, count) {
 }
 
 export function evaluate(character, rules = null) {
-  const occupation = occupationById.get(character.occupation);
-  const traits = character.traits.map(id => traitById.get(id));
-  const grants = (occupation.grants ?? []).map(id => traitById.get(id));
+  const catalog = characterCatalog(character);
+  const occupation = catalog.occupations.get(character.occupation);
+  const traits = character.traits.map(id => catalog.traits.get(id));
+  const grants = (occupation.grants ?? []).map(id => catalog.traits.get(id));
   const starting = Object.fromEntries(skills.map(({ id }) => [
     id,
     id === "Fitness" || id === "Strength" ? 5 : 0,
@@ -82,11 +131,11 @@ export function evaluate(character, rules = null) {
   const negativeCount = traits.filter(trait => trait.cost < 0).length;
   const penalty = traitPenalty(rules?.penalty, negativeCount);
   const points = occupation.cost + (rules?.freePoints ?? 0) - traitCost - penalty;
-  const unavailable = traits.filter(trait => !traitAvailable(trait.id, rules));
+  const unavailable = traits.filter(trait => !traitAvailable(trait.id, rules, catalog.traits));
   const conflicts = traits.filter((trait, index) =>
-    [...traits.slice(0, index), ...grants].some(other => traitConflict(trait.id, other.id)));
+    [...traits.slice(0, index), ...grants].some(other => traitConflict(trait.id, other.id, catalog.traits)));
   return {
-    occupation, traits, grants, points, penalty, unavailable, conflicts, starting,
+    catalog, occupation, traits, grants, points, penalty, unavailable, conflicts, starting,
     levels: { ...starting, ...character.levels },
     valid: points >= 0 && unavailable.length === 0 && conflicts.length === 0,
   };
@@ -105,9 +154,8 @@ export function coverage(players, rules) {
   return { members, rows, covered: rows.filter(row => row.level > 0).length };
 }
 
-export function clothingOptions(character) {
+export function clothingOptions(character, job = characterCatalog(character).occupations.get(character.occupation)) {
   const { body } = character.appearance;
-  const job = occupationById.get(character.occupation);
   const sources = [
     wardrobe.default,
     wardrobe.occupations[job.id],
@@ -197,14 +245,17 @@ function isAppearance(look) {
 }
 
 export function isCharacter(character) {
-  if (!record(character) || !occupationById.has(character.occupation)
+  if (!record(character) || (character.mods !== undefined && !validMods(character.mods))
     || !Array.isArray(character.traits) || new Set(character.traits).size !== character.traits.length
-    || !character.traits.every(id => traitById.has(id) && !traitById.get(id).free)
     || !record(character.levels)
     || !Object.entries(character.levels).every(([id, level]) => skillById.has(id) && integerIn(level, 0, 10))
     || !isAppearance(character.appearance)) return false;
 
-  const options = clothingOptions(character);
+  const catalog = characterCatalog(character);
+  const job = catalog.occupations.get(character.occupation);
+  if (!job || !character.traits.every(id => catalog.traits.has(id) && !catalog.traits.get(id).free)) return false;
+
+  const options = clothingOptions(character, job);
   const worn = [];
   for (const [slot, piece] of Object.entries(character.appearance.clothes)) {
     if (!record(piece) || !Object.hasOwn(options, slot) || !options[slot].includes(piece.item)) return false;

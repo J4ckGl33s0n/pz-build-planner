@@ -1,6 +1,8 @@
 # Project Zomboid Build Planner
 
-Plan vanilla Build 42.23.0 characters, customize their appearance, and check your multiplayer roster's skill coverage. Share a character link or export presets for the game.
+Plan Build 42.23.0 characters, customize their appearance, and check your multiplayer roster's skill coverage. Share a character link or export presets for the game.
+
+Open **Mods** on a character to enable any combination of supported mods. The planner includes Somewhat Traits and its optional Skills module. Mod choices follow the character in saved presets and share links.
 
 [Open the planner](https://j4ckgl33s0n.github.io/pz-build-planner/) · [Transfer presets into the game](docs/transfer.md) · [Game data](docs/game-data.md)
 
